@@ -94,7 +94,7 @@ both. To turn Google OAuth on:
    developer accounts if needed, OAuth client IDs).
 2. Add a backend exchange endpoint that verifies Google provider credentials
    and returns the normal app session-token shape.
-3. Replace the SSO "Under development" snackbar in `apps/frontend/lib/router.dart`
+3. Replace the SSO "Under development" snackbar in `fe/lib/router.dart`
    with the Google provider call and exchange response.
 4. Rebuild + redeploy.
 

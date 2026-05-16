@@ -25,7 +25,7 @@ services:
   backend:
     build:
       context: .
-      dockerfile: apps/backend/Dockerfile
+      dockerfile: be/backend/Dockerfile
     ports:
       - "3001:3001"
     depends_on:
@@ -51,7 +51,7 @@ services:
   frontend:
     build:
       context: .
-      dockerfile: apps/frontend/Dockerfile
+      dockerfile: fe/Dockerfile
       args:
         # Backend origin baked into the Flutter Web bundle. Override when
         # deploying behind a different domain.

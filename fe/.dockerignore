@@ -1,0 +1,16 @@
+.git
+.gitignore
+.dart_tool
+build
+.claude
+.vscode
+.idea
+*.log
+*.swp
+*.swo
+.DS_Store
+.env
+.env.*
+README.md
+LICENSE
+docs

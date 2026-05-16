@@ -1,0 +1,8 @@
+{
+  "name": "match3-competitive",
+  "private": true,
+  "workspaces": [
+    "shared-js",
+    "backend"
+  ]
+}
