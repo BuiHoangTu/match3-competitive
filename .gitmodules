@@ -1,0 +1,6 @@
+[submodule "be"]
+	path = be
+	url = /tmp/match3-be.git
+[submodule "fe"]
+	path = fe
+	url = /tmp/match3-fe.git
