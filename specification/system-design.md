@@ -247,7 +247,7 @@ flowchart TB
     OnlineSession -.applies server events.-> Board
 ```
 
-**Legacy note.** The current repository still contains the old `packages/game-view` Phaser stack while the migration is pending. Treat it as legacy unless a task explicitly says to patch it.
+**Legacy note.** The old `packages/game-view` Phaser stack has been removed. Character definitions have moved to `be/backend/src/character/`.
 
 ## 4. Runtime data flow
 
@@ -580,7 +580,7 @@ flowchart LR
 |---|---|---|
 | App client | Flutter + Dart (stable channel) | Single codebase for iOS, Android, and Web. Owns sign-in, navigation, online socket, and gameplay rendering. |
 | Local game library | Pure Dart `game_core` | Local Practice/vs Bot judge, board generation, no-move detection, bot AI, and event models. No Flutter imports. |
-| Legacy embedded game view | Phaser 3.88 + TypeScript 5.8 + Vite 6 | Present during migration only; removed before v0.9 is complete. |
+| Legacy embedded game view | Phaser 3.88 + TypeScript 5.8 + Vite 6 | Removed in v0.9 migration. |
 | Backend | Node.js + Socket.IO 4.7 | Server-authoritative online flat board table, generated tiles, clocks, and player states. Socket.IO handles reconnection plumbing that [MR-6](requirement.md#2-multiplayer--networking-requirements) needs. |
 | Identity | Local backend session tokens; optional future Google OAuth exchange | Google OAuth, if added, should exchange provider tokens with our backend for the same local session-token shape. |
 | Persistence | Managed Postgres (production); SQLite acceptable for closed beta | Users + match history are small, well-structured, relational. No document-store fit. |

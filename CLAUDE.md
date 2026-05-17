@@ -12,9 +12,8 @@ Specs live under [specification/](specification/):
 - [system-design.md](specification/system-design.md) — architecture + diagrams
 - [planning.md](specification/planning.md) — milestones and per-version scope
 - [implementation-plan.md](specification/implementation-plan.md) — agent-executable tasks
-- [flutter-native-migration.md](specification/flutter-native-migration.md) — v0.9 migration plan from Phaser embed to Flutter-native gameplay
 
-Current branch target: **v0.9 Flutter-native gameplay migration**. The reviewed target product is a full Flutter client with a pure Dart game library and server-authored board-delta protocol for online vs Human. The old Flutter WebView/iframe bridge is no longer part of runtime routing or product Docker builds; `be/game-view/` is historical reference only unless a task explicitly says to patch legacy code.
+Current branch target: **v0.9 Flutter-native gameplay migration** (complete). The product is a full Flutter client with a pure Dart game library and server-authored board-delta protocol for online vs Human. The old Flutter WebView/iframe bridge and Phaser game-view have been removed.
 
 ## Repository Layout
 
@@ -22,8 +21,7 @@ Current branch target: **v0.9 Flutter-native gameplay migration**. The reviewed 
 fe/                — Flutter app (mobile + web). Target home for game UI, game_core, and online client.
 be/                — npm workspace root
   backend/         — Node.js + Socket.IO server (Postgres-backed)
-  shared-js/       — Pure TS shared by backend; backend protocol/character helpers remain here.
-  game-view/       — Historical Phaser + TypeScript game client reference; non-runtime.
+  shared-js/       — Pure TS shared by backend; backend protocol/engine helpers remain here.
 ```
 
 `fe/` is a Flutter package; `be/` is an npm workspace. New gameplay code for v0.9 belongs under `fe/lib/game_core/`, `fe/lib/game_ui/`, and `fe/lib/net/` unless a task says otherwise.
@@ -45,13 +43,6 @@ See [DOCKER.md](DOCKER.md) for full setup and debugging guide.
 ```bash
 # No build step needed — imported directly by backend
 cd be && npx tsc --project shared-js/tsconfig.json --noEmit   # type-check only
-```
-
-**Legacy game-view (`be/game-view/`)**
-```bash
-cd be && npm --prefix game-view run dev     # Vite dev server  →  http://localhost:5173
-cd be && npm --prefix game-view test        # Vitest
-cd be && npm --prefix game-view run build   # TypeScript + Vite production build
 ```
 
 **Backend (`be/backend/`)**
@@ -81,7 +72,7 @@ Target v0.9 layers:
 4. **Dart online client** (`fe/lib/net/`) owns Socket.IO connection, room-token handshake, typed protocol DTOs, rejoin/resume, and event streams for online vs Human.
 5. **Backend** (`be/backend/`) owns online vs Human authority: room lifecycle, flat board table, dimensions, board version, generated replacement tiles, no-legal-move board replacement, validation, clocks/stamina, player states, and match end.
 6. **TypeScript shared/backend support** (`be/shared-js/`) remains for backend protocol, character helpers, and legacy compatibility during migration.
-7. **Historical Phaser game view** (`be/game-view/`) is non-runtime reference. Do not add new product features there unless a task explicitly says it is a legacy compatibility patch.
+7. **Character definitions** (`be/backend/src/character/`) define the character/skill schema, roster, and registry for the server-authoritative path.
 
 ## Key Constraints
 
@@ -114,7 +105,7 @@ Target v0.9 layers:
 
 ## Legacy Notes
 
-The older Phaser implementation used `be/shared-js` engine code, `be/game-view/src/game/GameLoopController.ts`, `be/game-view/src/scenes/GameScene.ts`, and a Flutter WebView/iframe bridge. That path is useful as behaviour reference while implementing v0.9, but it is not the target runtime. If a task touches it, label the change as legacy in the completion report.
+The older Phaser implementation has been removed. Character definitions are now in `be/backend/src/character/`. The Flutter client communicates directly via Socket.IO (no bridge).
 
 ---
 
@@ -127,7 +118,7 @@ The older Phaser implementation used `be/shared-js` engine code, `be/game-view/s
 | Online client | Dart Socket.IO client under `fe/lib/net/` | v0.9 active |
 | Backend | Node.js, Socket.IO 4.7, ts-node | current; v0.9 protocol changes planned |
 | Backend/shared TS support | `be/shared-js` | current |
-| Historical embedded game view | Phaser 3.88, TypeScript 5.8, Vite 6 | non-runtime reference |
+| Character definitions | `be/backend/src/character/` | server-authoritative roster |
 | Unit tests | Flutter tests, Vitest backend/shared tests | current |
 | Identity | Local session token flow; optional future Google OAuth exchange; room token on Socket.IO handshake | current |
 | Persistence | Postgres — `users`, `match_history`, `user_progress` | current |

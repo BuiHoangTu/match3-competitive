@@ -81,7 +81,7 @@ STOP and hand back to a human reviewer if any of these occur:
 | v0.7 Accessibility | PARTIAL | Code-level a11y done (T-v0.7-01..06). Pending: T-v0.7-07 colour-blindness audit, T-v0.7-08..12 device matrix runs, T-v0.7-13 external reviewer. |
 | v1.0 Public launch | PARTIAL | Code: T-v1.0-08 logger + T-v1.0-09 metrics shipped; T-v1.0-13 runbook drafted. Pending: production infra (T-v1.0-01..05), store submissions (06/07), load + soak tests (10..12). |
 | v0.8 Characters | PARTIAL | Foundations shipped: F01 character registry, F02 extra-turn/scaling helpers, F03 user_progress store/migration. S01 shell picker is partially wired. Pending: backend character start, skills, fizzle, XP/level-up, HUD skill UI. |
-| v0.9 Flutter-native gameplay | PARTIAL | Native Practice, local vs Bot shell, online board-delta screen, backend generated-tile protocol, seed-free competitive payloads/tokens, and runtime bridge removal are in progress. Remaining: richer bot/player-state effects, animations/reconnect/result hardening, and regression closeout. |
+| v0.9 Flutter-native gameplay | DONE | Native Practice, local vs Bot, online board-delta screen, backend generated-tile protocol, seed-free competitive payloads/tokens, Phaser/bridge/game-view removal, and repo split into fe/be submodules. Character definitions moved to `be/backend/src/character/`. |
 
 ---
 
