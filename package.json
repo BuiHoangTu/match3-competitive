@@ -1,9 +1,0 @@
-{
-  "name": "match3-competitive",
-  "private": true,
-  "workspaces": [
-    "packages/shared-js",
-    "packages/game-view",
-    "apps/backend"
-  ]
-}

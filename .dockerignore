@@ -1,9 +1,8 @@
 .git
 .gitignore
 node_modules
-be/dist
-fe/dist
-shell/build
+fe/.dart_tool
+fe/build
 .claude
 .vscode
 .idea

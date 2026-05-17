@@ -8,11 +8,10 @@
 #
 #   docker compose -f docker-compose.test.yml down -v
 #
-# Flutter widget tests under apps/frontend/test/ are intentionally NOT
-# wired in here. The cirruslabs/flutter image is ~2 GB and pulling it
-# just to run `flutter test` would slow the dev loop noticeably. Run
-# `cd apps/frontend && flutter test` on the host (or in the existing
-# shell-builder image) when you need them.
+# Flutter widget tests under fe/test/ are intentionally NOT wired in here.
+# The cirruslabs/flutter image is ~2 GB and pulling it just to run
+# `flutter test` would slow the dev loop noticeably. Run
+# `cd fe && flutter test` on the host when you need them.
 
 services:
   postgres-test:
@@ -34,7 +33,7 @@ services:
   tests:
     build:
       context: .
-      dockerfile: ops/test/Dockerfile
+      dockerfile: be/ops/test/Dockerfile
     depends_on:
       postgres-test:
         condition: service_healthy
