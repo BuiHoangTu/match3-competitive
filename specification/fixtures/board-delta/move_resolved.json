@@ -1,12 +1,13 @@
 {
   "event": "move_resolved",
   "payload": {
+    "type": "normal_move",
+    "skillId": 0,
+    "actionInput": [1, 2, 2, 2],
     "boardVersion": 2,
     "playerId": "player-a",
-    "r1": 2,
-    "c1": 1,
-    "r2": 2,
-    "c2": 2,
+    "nextPlayerId": "player-b",
+    "turnsRemaining": 1,
     "generatedTiles": [0, 1, 2, 3],
     "boardHash": "4eeea294682af91269d74e5c9bab7ff7d512ee56b0044adac5bba39e35c3e91e",
     "playerStates": {
