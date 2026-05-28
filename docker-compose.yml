@@ -34,14 +34,9 @@ services:
     environment:
       DATABASE_URL: postgresql://match3:match3dev@postgres:5432/match3
       PORT: 3001
-      # SECURITY: these are placeholder dev secrets. Anyone who knows these
-      # strings can forge valid session JWTs and room tokens against this
-      # deployment. Before exposing this stack on any network beyond
-      # localhost, replace BOTH values via docker-compose.override.yml or a
-      # .env file with strong random values:
-      #   openssl rand -hex 32
-      ROOM_TOKEN_SECRET: dev_room_token_secret_change_me_use_openssl_rand_hex_32
-      SESSION_TOKEN_SECRET: dev_session_token_secret_change_me_use_openssl_rand_hex_32
+      # Loaded from the shell env then root .env file. Generate with: openssl rand -hex 32
+      ROOM_TOKEN_SECRET: ${ROOM_TOKEN_SECRET:?ROOM_TOKEN_SECRET is required}
+      SESSION_TOKEN_SECRET: ${SESSION_TOKEN_SECRET:?SESSION_TOKEN_SECRET is required}
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:3001/healthz || exit 1"]
       interval: 5s
