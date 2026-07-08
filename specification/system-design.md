@@ -27,6 +27,19 @@ These principles derive from the plan's guiding rules ([planning.md § 1](planni
 | Identity in Flutter ([AR-1](requirement.md#3-identity--account-requirements), [AR-3](requirement.md#3-identity--account-requirements)) | The Flutter app owns sign-in, token refresh, matchmaking, socket connection, lifecycle handling, and gameplay rendering. No WebView bridge is part of the target architecture. |
 | Flutter replaces, does not wrap | The product is a Flutter app with Flutter-native gameplay. Phaser is retired rather than embedded. |
 
+### 1.1 State naming convention
+
+Use `playerState` only for **in-match gameplay state**: health, mana, stamina,
+match-level stats, turn-facing effects, and other values scoped to a live match.
+
+Use `userState` for **out-of-game account state**: persistent XP, derived account
+level, coins/wallet, default character, unlocks, and other durable lobby/account
+data.
+
+This distinction is contractual. Persistent economy/progression data must not be
+added to `playerState` payloads just because it belongs to the same human user;
+it should flow through account/user-state APIs instead.
+
 ---
 
 ## 2. High-level architecture

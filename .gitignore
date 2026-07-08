@@ -12,6 +12,9 @@ Thumbs.db
 .claude/worktrees/
 .claude/agent-memory/
 .claude/*.lock
+.openclaude/worktrees/
+.openclaude/agent-memory/
+.openclaude/*.lock
 
 # Environment files
 .env

@@ -76,6 +76,12 @@ Target v0.9 layers:
 
 ## Key Constraints
 
+- **State naming convention:** `playerState` means in-match gameplay state only
+  (health, mana, stamina, level, turn-facing stats, and other values that
+  belong to a live match). `userState` means out-of-game account state
+  (XP, derived account level, coins/wallet, default character, unlocks, and
+  other durable lobby/account data). Do not use `playerState` for persistent
+  account/economy data.
 - **No shared seed for online clients.** vs Human clients receive flat row-major `board` + `width` + `height` + `boardVersion` at match start/rejoin, `move_resolved` packets with generated tile arrays during normal play, and `board_replaced { reason: "no_legal_moves" }` for full-board swaps.
 - **Refill order is contractual.** Server and client consume generated tiles in the same order: columns left-to-right, and within each column empty cells bottom-to-top after gravity settles.
 - **Authority by mode:** Practice and vs Bot use the local Dart judge/generator. vs Human uses the backend judge/generator. UI/rendering code never invents board-affecting randomness.
