@@ -72,8 +72,9 @@ Use a backend-controlled OpenID Connect authorization-code flow for web. Do not 
 - `POST /auth/google/start` with the current bearer app session and `{ "intent": "link" }` begins explicit linking and returns `{ "authorizationUrl": "...", "state": "..." }` for browser navigation. The app stores the expected state per tab.
 - `GET /auth/google/callback` validates Google's response and redirects to the configured frontend `/auth/google/callback` route with a short-lived, single-use opaque code and the state needed for the link flow's client-side check.
 - `POST /auth/google/exchange` consumes `{ "code": "..." }`. Login returns `{ "sessionToken", "userId", "expiresAt" }`; link redemption also requires the same bearer app session and returns `{ "linked": true, "userId": "..." }`.
+- For account linking, the callback must not mutate account state. It may validate eligibility and store a short-lived pending identity with the one-time exchange code. Only after the frontend has validated tab state does the authenticated exchange atomically revalidate the same user/session and email, perform the link, and consume the code.
 - Provider/callback failures redirect only to that configured frontend callback with an allowlisted callback error code; include state only after correlating and consuming the stored flow. Callback query codes are `google_auth_failed` (provider/OIDC failure or cancellation), `google_link_required` (a verified Google email matches an existing local account, requiring local sign-in followed by explicit linking), and `google_link_conflict` (email or identity conflict). Invalid/missing/unmatched state receives a generic backend error page with no redirect. Never return a raw provider error, email, subject, or account-existence detail to the browser.
-- Exchange API failures are distinct from callback query errors: `400 INVALID_OR_EXPIRED_CODE`; `401 AUTH_MISSING_TOKEN` or `AUTH_INVALID_TOKEN` for link redemption; `403 LINK_SESSION_MISMATCH`; and `503 GOOGLE_AUTH_UNAVAILABLE`. Account/email conflicts are resolved before issuing an exchange code, not returned as exchange API errors.
+- Exchange API failures are distinct from callback query errors: `400 INVALID_OR_EXPIRED_CODE`; `401 AUTH_MISSING_TOKEN` or `AUTH_INVALID_TOKEN` for link redemption; `403 LINK_SESSION_MISMATCH`; `409 GOOGLE_LINK_CONFLICT` if link eligibility changed after callback; and `503 GOOGLE_AUTH_UNAVAILABLE`. Conflicts detected during callback use the safe callback redirect error. Link conflicts arising between callback and exchange return the generic JSON conflict and do not modify account state.
 - Callback responses must be non-cacheable and use `Referrer-Policy: no-referrer`; the frontend removes callback parameters from browser history immediately.
 
 ## Data model
@@ -96,7 +97,7 @@ Required constraints:
 
 - Validate all OIDC response/token properties server-side; fail closed on missing configuration or validation errors.
 - Protect redirects with state, nonce, and PKCE; make state and exchange codes short-lived and single-use.
-- Use transactions for user creation, local credential creation, and Google identity linking.
+- Use transactions for user creation, local credential creation, and Google identity linking. Linking is performed only by the authenticated code-exchange request, never by the OAuth callback.
 - Enforce uniqueness in the database and handle concurrent signup/link attempts without partial records.
 - Do not store Google access tokens, log raw OAuth values, or log user email in metrics.
 - Return generic authentication failures where detailed responses could reveal account existence; use safe, actionable guidance for local-login/link conflicts.
@@ -126,7 +127,7 @@ Use a temporary feature flag/config while the flow is being implemented and test
 - The browser callback can exchange a short-lived single-use code for a backend app session; no app session token is returned in a redirect URL.
 - No Gmail/Drive/Calendar scopes or stored Google access tokens are used.
 - The temporary rollout flag/config is removed after implementation and enablement.
-- Tests cover account resolution, explicit linking, failure cases, transaction rollback, and local-auth regression.
+- Tests cover account resolution, explicit linking, callback-without-mutation, state/session-binding and race conflicts at exchange, failure cases, transaction rollback, and local-auth regression.
 
 ## Test and QA plan
 
