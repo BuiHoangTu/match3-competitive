@@ -1,373 +1,143 @@
-# Feature Design: Add Google Login
+# Feature Design: Google Sign-In
 
 ## Summary
 
-Add **Continue with Google** as an alternative signup and login method. This feature should let users create an account, log into an existing account, and automatically link Google to an existing email/password account when the Google email matches an existing user email.
+Add **Continue with Google** as an alternative way to create an account or sign in. The first release supports Flutter Web. A later mobile flow may use a platform Google credential, but must use the same backend identity and account-linking rules.
 
-## Problem
-
-New users currently need to create an account with email and password. This creates friction and adds password-management burden. Existing users may also prefer faster login through a trusted identity provider.
+This is pre-release development: existing user data does not need to remain compatible. Database migrations and account tables may be reshaped to establish the target model directly.
 
 ## Goals
 
-* Allow new users to sign up with Google.
-* Allow existing users to log in with Google.
-* Automatically link a Google account to an existing account by email.
-* Preserve the existing session, user, permissions, and onboarding systems.
-* Keep Google login isolated from the core user/player state.
+- Allow users to sign up and sign in with Google.
+- Preserve local email/password sign-in.
+- Keep app sessions backend-issued and use the existing session shape.
+- Store provider credentials separately from core user/player state.
+- Allow an authenticated local user to explicitly connect Google to their account.
 
-## Non-Goals
+## Non-goals
 
-* Do not replace existing email/password login.
-* Do not request access to Gmail, Drive, Calendar, or other Google APIs.
-* Do not introduce enterprise SSO/SAML.
-* Do not redesign the full authentication system.
-* Do not support multiple Google accounts linked to one user in this version.
+- Replacing local email/password authentication.
+- Mobile Google sign-in in this release.
+- Gmail, Drive, Calendar, or other Google API access.
+- Enterprise SSO/SAML or support for multiple Google identities per user.
+- Password recovery, email verification for local accounts, or Google-account management.
 
-## Product Behavior
+## Product behavior
 
-### Entry Points
+### Entry points
 
-Add a **Continue with Google** button to:
+- **Continue with Google** on the sign-in and registration screens. A new Google identity creates an account; a previously linked identity signs in.
+- An authenticated **Connect Google** action in account settings for explicitly linking Google to the current account.
 
-* Signup page
-* Login page
-* Account settings → Connected accounts
+### Sign-in and signup
 
-### Flow
+1. For sign-in, the browser navigates to the backend's Google sign-in start endpoint. For account linking, the app makes an authenticated POST to obtain an authorization URL, then navigates to that URL; browser navigation cannot attach the app's bearer token.
+2. The backend redirects to Google's OpenID Connect authorization endpoint.
+3. Google returns to the backend callback. The backend validates the response and resolves the Google subject (`sub`) to an account.
+4. On success, the backend redirects only to its configured frontend callback with a short-lived, single-use opaque exchange code. The code is not an app session token.
+5. The Flutter Web callback exchanges that code with the backend and receives the standard backend-issued `{ sessionToken, userId, expiresAt }` response.
+6. The app stores and uses the session through its existing authenticated flow.
 
-1. User clicks **Continue with Google**.
-2. User completes Google authentication.
-3. Backend validates the Google identity response.
-4. Backend receives Google account identity, email, email verification status, and profile data if available.
-5. Backend checks whether this Google account is already linked.
-6. Backend checks whether a user already exists with the Google email.
-7. Backend either logs the user in, creates a new user, or links Google to an existing user.
+The app must never treat a Google credential or authorization code as an app session.
 
-### Case 1: Google Account Already Linked
+### Account matching and linking
 
-If the Google account already exists in `google_oauth`:
+| Situation | Behavior |
+|---|---|
+| The Google `sub` is already linked | Sign in the linked user, regardless of later changes to the Google email. |
+| The `sub` is not linked and no user has the verified Google email | Create a user and Google identity record atomically, then sign in. |
+| The verified Google email matches an existing local account | Do not auto-link. Require the user to sign in locally and explicitly connect Google from account settings. |
+| An authenticated user explicitly connects Google | Link only if Google reports a verified email matching that user's account email and the `sub` is not linked elsewhere. |
+| The email or `sub` is already associated with a different user | Reject the operation without changing either account. |
+| Google email is missing or unverified | Reject signup/linking; do not create an account or change a link. |
+| Local signup uses an email already on an account | Reject duplicate account creation with a safe, actionable message. |
 
-* Find the linked user.
-* Start a normal app session.
-* Redirect the user to the app.
+Email matching is only for initial account resolution. The stable relationship key is `user_id`; the stable Google identity key is `sub`. A verified Google email by itself is not proof that an existing, unverified local email belongs to the Google user.
 
-### Case 2: Existing User Email Matches Google Email
+## Technical approach
 
-If no Google account is linked yet, but a user exists with the same email:
+Use a backend-controlled OpenID Connect authorization-code flow for web. Do not accept frontend-provided identity claims as proof of identity.
 
-* Automatically link the Google account to the existing user.
-* Store the Google account identifier.
-* Start a normal app session.
+- Use server-configured client ID, client secret, callback URL, and exact frontend success URL. Never accept an arbitrary return URL from the caller.
+- Generate and validate one-time `state` and `nonce`; use PKCE with `S256` for the authorization-code exchange. Bind login state to a short-lived `HttpOnly`, `SameSite=Lax` cookie. For explicit linking, return the expected state with the authorization URL and require the Flutter Web callback to compare it with per-tab `sessionStorage` before exchanging the code.
+- Validate signature, issuer, audience, expiry, nonce, subject, email presence, and `email_verified` on the backend.
+- Consume callback state and exchange codes once, expire them promptly, and do not place app session tokens in URLs. The callback response must be non-cacheable and use `Referrer-Policy: no-referrer`; the app removes callback parameters from browser history immediately.
+- Use only the `openid`, `email`, and `profile` scopes. Do not request or retain Google API access tokens.
+- The explicit account-link flow requires the existing app session and a verified Google email matching that user's account email.
+- Keep provider verification/account resolution separate from the web transport so a later mobile credential flow can reuse it.
 
-This means an existing email/password user can later log in using Google without creating a duplicate account.
+### Web endpoints
 
-### Case 3: No Existing User
+- `GET /auth/google/start?intent=login` begins sign-in and redirects to Google. The caller cannot choose a return URL.
+- `POST /auth/google/start` with the current bearer app session and `{ "intent": "link" }` begins explicit linking and returns `{ "authorizationUrl": "...", "state": "..." }` for browser navigation. The app stores the expected state per tab.
+- `GET /auth/google/callback` validates Google's response and redirects to the configured frontend `/auth/google/callback` route with a short-lived, single-use opaque code and the state needed for the link flow's client-side check.
+- `POST /auth/google/exchange` consumes `{ "code": "..." }`. Login returns `{ "sessionToken", "userId", "expiresAt" }`; link redemption also requires the same bearer app session and returns `{ "linked": true, "userId": "..." }`.
+- For account linking, the callback must not mutate account state. It may validate eligibility and store a short-lived pending identity with the one-time exchange code. Only after the frontend has validated tab state does the authenticated exchange atomically revalidate the same user/session and email, perform the link, and consume the code.
+- Provider/callback failures redirect only to that configured frontend callback with an allowlisted callback error code; include state only after correlating and consuming the stored flow. Callback query codes are `google_auth_failed` (provider/OIDC failure or cancellation), `google_link_required` (a verified Google email matches an existing local account, requiring local sign-in followed by explicit linking), and `google_link_conflict` (email or identity conflict). Invalid/missing/unmatched state receives a generic backend error page with no redirect. Never return a raw provider error, email, subject, or account-existence detail to the browser.
+- Exchange API failures are distinct from callback query errors: `400 INVALID_OR_EXPIRED_CODE`; `401 AUTH_MISSING_TOKEN` or `AUTH_INVALID_TOKEN` for link redemption; `403 LINK_SESSION_MISMATCH`; `409 GOOGLE_LINK_CONFLICT` if link eligibility changed after callback; and `503 GOOGLE_AUTH_UNAVAILABLE`. Conflicts detected during callback use the safe callback redirect error. Link conflicts arising between callback and exchange return the generic JSON conflict and do not modify account state.
+- Callback responses must be non-cacheable and use `Referrer-Policy: no-referrer`; the frontend removes callback parameters from browser history immediately.
 
-If there is no existing user with the Google email:
+## Data model
 
-* Create a new user in `users`.
-* Store the player/user state in `users`.
-* Store the Google login identity in `google_oauth`.
-* Mark the email as verified if Google returns a verified email.
-* Start a normal app session.
-* Continue to the normal post-signup flow.
+Core user/player state stays in `users`. Email is a unique account attribute, not a relationship key. `users.email` may be nullable for local accounts that have not supplied one; non-null addresses are unique after normalization. The pre-release database can be migrated or reshaped without preserving existing account data.
 
-### Case 4: Local Signup With Email Already Used by Google OAuth
+`local_accounts` stores local authentication credentials and references `users.user_id`. `google_oauth` stores Google identity metadata and references `users.user_id`.
 
-If a user tries to create a new local email/password account using an email that already belongs to a Google OAuth-only account:
+Required constraints:
 
-* Do not create a duplicate account.
-* Return an error explaining that this email is already registered with Google login.
-* Ask the user to continue with Google instead.
+- Unique normalized non-null `users.email`.
+- Unique `local_accounts.username`.
+- Unique `google_oauth.google_sub`.
+- At most one Google identity linked to a user in this release.
+- Foreign keys from auth-provider tables to `users.user_id`.
 
-Example message:
+`google_oauth` may store the email, verification status, name, picture URL, link time, and last successful login time as provider metadata. These fields do not replace the user's primary email or user ID.
 
-> This email is already registered with Google login. Please continue with Google.
+## Security and privacy
 
-## Technical Approach
+- Validate all OIDC response/token properties server-side; fail closed on missing configuration or validation errors.
+- Protect redirects with state, nonce, and PKCE; make state and exchange codes short-lived and single-use.
+- Use transactions for user creation, local credential creation, and Google identity linking. Linking is performed only by the authenticated code-exchange request, never by the OAuth callback.
+- Enforce uniqueness in the database and handle concurrent signup/link attempts without partial records.
+- Do not store Google access tokens, log raw OAuth values, or log user email in metrics.
+- Return generic authentication failures where detailed responses could reveal account existence; use safe, actionable guidance for local-login/link conflicts.
+- Store client secrets in deployment secrets/environment configuration, never source control.
 
-Use Google’s OpenID Connect authentication flow for sign-in.
+## UX states
 
-For a server-backed web app, use a backend-controlled flow where the server validates the Google identity response and creates the app session. The frontend should not be trusted as the source of identity. It can start the flow and pass the result to the backend, but the backend must validate the response before accept authorization.
-
-### Requested Scopes
-
-Request only:
-
-* `openid`
-* `email`
-* `profile`
-
-The `openid` scope is required for OpenID Connect. The `email` scope provides email-related claims such as `email` and `email_verified`.
-
-No Google API access should be requested in this version.
-
-## Existing System Touchpoints
-
-| Area               | Change                                                                                                                               |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Login UI           | The **Continue with Google** button should actually start the Google login flow.                                                     |
-| Signup UI          | Add **Continue with Google** as an alternative to local signup.                                                                      |
-| Backend auth       | Add Google callback / token validation handler.                                                                                      |
-| Backend auth       | If new local account signup uses an email already available only through OAuth, raise an error and ask user to continue with Google. |
-| Database           | Separate user/player state, local auth, and Google auth into separate tables.                                                        |
-| User model         | Store core player/user state separately from auth provider data.                                                                     |
-| Sessions           | Reuse existing session creation logic after successful Google login.                                                                 |
-
-## Database Design
-
-The auth data should be separated from the core user/player state.
-
-### `users`
-
-Stores the core app user and player state.
-
-| Field            | Notes                                          |
-| ---------------- | ---------------------------------------------- |
-| `user_id`          | Primary key in the current system              |
-| `email`          | Indexed              |
-| `display_name`   | Optional, may be populated from Google profile |
-| `email_verified` | True if verified by local flow or Google       |
-| `created_at`     | User creation time                             |
-| `updated_at`     | Last update time                               |
-
-### `local_authen`
-
-Stores local email/password authentication data. Keeps as-is but make sure `email` References `users.email` and remove `user_id` column.
-
-### `google_oauth`
-
-Stores Google-specific account identity.
-
-| Field            | Notes                                         |
-| ---------------- | --------------------------------------------- |
-| `email`          | References `users.email`                      |
-| `google_sub`     | Stable Google account identifier              |
-| `google_email`   | Email returned by Google at link time         |
-| `email_verified` | Whether Google reported the email as verified |
-| `name`           | Optional profile name from Google             |
-| `picture_url`    | Optional profile picture from Google          |
-| `created_at`     | When Google was linked                        |
-| `last_login_at`  | Last successful Google login                  |
-
-Recommended constraints:
-
-* `users.email` should be unique.
-* `local_authen.email` should be unique.
-* `google_oauth.email` should be unique.
-* `google_oauth.google_sub` should be unique.
-
-Use `google_sub` as the permanent Google identity key. Email can be used for account matching, but `google_sub` should be used to identify the Google account after linking.
-
-## Account Matching Rules
-
-| Situation                                                              | Behavior                                                  |
-| ---------------------------------------------------------------------- | --------------------------------------------------------- |
-| `google_sub` already exists                                            | Log in linked user.                                       |
-| `google_sub` does not exist, but `users.email` matches Google email    | Link Google to existing user and log in.                  |
-| `google_sub` does not exist and `users.email` does not exist           | Create new user and log in.                               |
-| Local signup email already exists in `users` but only has Google OAuth | Reject local signup and ask user to continue with Google. |
-| Google email is not verified                                           | Do not auto-link. Reject or require manual verification.  |
-| Google account is already linked to another user                       | Reject login/link attempt.                                |
-
-## Security Requirements
-
-* Validate Google identity response on the backend.
-* Verify the token was issued by Google.
-* Verify the token audience matches this app’s Google OAuth client ID.
-* Verify the token has not expired.
-* Verify the email is present.
-* Only auto-link accounts when Google reports the email as verified.
-* Use `google_sub`, not email, as the long-term Google account identifier.
-* Do not store Google access tokens unless needed later.
-* Store Google client secrets only in backend secret storage.
-* Protect redirect-based flows against CSRF.
-* Log authentication failures without storing raw tokens.
-* Do not expose detailed auth failure reasons to users if they could leak account information.
-
-## UX States
-
-### Login / Signup Button
-
-Button text:
-
-> Continue with Google
-
-### Successful Login
-
-User is redirected into the app using the normal authenticated session behavior.
-
-### Existing Account Auto-Linked
-
-No extra user action is required. The user is logged in normally.
-
-Optional message:
-
-> Google login has been connected to your account.
-
-### Local Signup Conflict
-
-If the user tries to create a password account for an email that already exists as Google OAuth-only:
-
-> This email is already registered with Google login. Please continue with Google.
-
-### Google Login Failure
-
-> Google sign-in failed. Please try again or use another login method.
-
-### Google Email Not Verified
-
-> We could not verify this Google email. Please use another login method.
-
-## Edge Cases
-
-* User cancels Google login.
-* Google returns no email.
-* Google returns an unverified email.
-* Google email matches an existing user but is not verified.
-* Google account is already linked to another user.
-* Existing local user logs in with Google for the first time.
-* Existing Google OAuth-only user tries to create a local password account.
-* User changes their Google email after linking.
-* User deletes or disables their app account.
-* OAuth response is expired or replayed.
-* OAuth client ID differs between staging and production.
-* User double-clicks login or opens multiple login windows.
-* Backend creates user but session creation fails.
-* Database insert succeeds for `users` but fails for `google_oauth`.
-
-## Implementation Plan
-
-| Task                                        | Owner    | Notes                                                     |
-| ------------------------------------------- | -------- | --------------------------------------------------------- |
-| Configure Google OAuth app                  | Backend  | Create staging and production credentials.                |
-| Add database table for `google_oauth`       | Backend  | Include unique constraint on `google_sub`.                |
-| Confirm or update `local_authen` separation | Backend  | Ensure local auth is separate from `users`.               |
-| Add Google auth endpoint/callback           | Backend  | Validate Google identity response.                        |
-| Add account matching logic                  | Backend  | Handle linked, existing-email, and new-user cases.        |
-| Add local signup conflict check             | Backend  | Prevent local signup when email is OAuth-only.            |
-| Reuse session creation                      | Backend  | Successful Google login should create normal app session. |
-| Add login/signup button                     | Frontend | Add button to login and signup pages.                     |
-| Add connected account UI                    | Frontend | Show Google connection status in account settings.        |
-| Add tests                                   | Shared   | Unit, integration, and manual QA.                         |
-| Add logs/analytics                          | Shared   | Track login, signup, link, and failure cases.             |
-| Roll out behind config/flag                 | Shared   | Enable internally first.                                  |
-
-## Testing Plan
-
-### Backend Unit Tests
-
-* New Google user creates a `users` row and a `google_oauth` row.
-* Existing `google_sub` logs into the linked user.
-* Existing `users.email` auto-links to new `google_oauth`.
-* Unverified Google email does not auto-link.
-* Local signup is rejected if email already belongs to OAuth-only account.
-* Duplicate `google_sub` cannot be inserted.
-* Invalid token is rejected.
-* Expired token is rejected.
-* Wrong audience/client ID is rejected.
-
-### Frontend Tests
-
-* Login page shows **Continue with Google**.
-* Signup page shows **Continue with Google**.
-* Button starts the Google login flow.
-* Error messages display correctly.
-* User is redirected correctly after successful login.
-
-### Integration Tests
-
-* Signup with Google.
-* Login with Google.
-* Existing email/password user logs in with Google and gets auto-linked.
-* Existing Google OAuth-only user attempts local signup and gets rejected.
-* Failed Google login does not create a user.
-* Google login creates the same type of app session as local login.
-
-### Manual QA
-
-* Test on desktop Chrome, Safari, and Firefox.
-* Test on mobile browser.
-* Test user cancelling Google login.
-* Test staging OAuth credentials.
-* Test production OAuth credentials before rollout.
-* Test local login still works.
-* Test Google login after logout.
-* Test duplicate login attempts.
-
-## Acceptance Criteria
-
-* Users can sign up with Google.
-* Users can log in with Google.
-* Existing users are automatically linked by verified email.
-* No duplicate account is created when email already exists.
-* Google OAuth-only emails cannot create a separate local account with the same email.
-* Existing local email/password login still works.
-* Existing session and permission behavior is preserved.
-* Google login does not request access to Gmail, Drive, Calendar, or other Google APIs.
-* Invalid Google responses are rejected.
-* Feature can be disabled without breaking local login.
-
-## Rollout Plan
-
-1. Implement behind a feature flag or config setting.
-2. Enable locally.
-3. Enable in staging.
-4. Test with internal Google accounts.
-5. Enable for production.
-6. Monitor login failures, duplicate account issues, and signup conversion.
-7. Keep local login available during rollout.
-
-## Rollback Plan
-
-* Disable the Google login button.
-* Disable the backend Google login route if needed.
-* Keep existing `google_oauth` rows in the database.
-* Existing local login continues working.
-* Google-only users may need support if the feature is disabled for a long period.
-
-## Metrics / Logging
-
-Track:
-
-* Google login started
-* Google login succeeded
-* Google login failed
-* Google signup succeeded
-* Google account auto-linked
-* Local signup blocked because email is OAuth-only
-* Invalid Google response
-* Unverified Google email rejected
-* Duplicate Google account conflict
-
-Useful logs:
-
-* Provider: `google`
-* Result: success/failure
-* Failure category
-* Whether user was created, linked, or logged in
-* User email or internal user ID, depending on logging policy
-
-Do not log raw OAuth tokens.
-
-## Risks
-
-| Risk                                                   | Mitigation                                                  |
-| ------------------------------------------------------ | ----------------------------------------------------------- |
-| Duplicate accounts                                     | Match by verified email before creating a new user.         |
-| Wrong account auto-linked                              | Only auto-link when Google email is verified.               |
-| User changes Google email                              | Use `google_sub` as the permanent identity key.             |
-| OAuth-only user locked out if Google login is disabled | Keep rollback plan and consider password setup later.       |
-| Misconfigured OAuth credentials                        | Use separate staging and production config.                 |
-| Security issue in token validation                     | Validate token server-side and use trusted libraries.       |
-| Partial database write                                 | Use transaction when creating user and Google OAuth record. |
-
-## Open Questions
-
-* Should Google-only users be allowed to create a password later?
-* Should users be able to disconnect Google from account settings?
-* If Google is the only login method, should disconnect be blocked?
-* Should profile picture from Google be used in the app?
-* Should we show a message when Google is auto-linked to an existing account?
-* Should admin/support be able to see whether an account is local, Google, or both?
+- Primary button label: **Continue with Google**.
+- Successful login/signup: proceed through the existing authenticated session flow.
+- Google identity matches an existing local email: ask the user to sign in locally, then connect Google in account settings.
+- Google sign-in fails: “Google sign-in failed. Please try again or use another login method.”
+- Google email is missing/unverified: “We could not verify this Google email. Please use another login method.”
+- User cancels: return to the current screen without creating or changing an account.
+- Account-link conflict: report that the Google account cannot be connected, without exposing another user's identity.
+
+## Rollout
+
+Use a temporary feature flag/config while the flow is being implemented and tested. Remove it once Google sign-in is implemented and enabled. Keep local sign-in available. Google client credentials are configured independently for local development, staging, and production.
+
+## Acceptance criteria
+
+- Web users can create a Google-backed account and sign in to an already linked account.
+- Existing local users can explicitly link Google after authenticating locally; email-only auto-linking is not allowed.
+- New-user creation and identity linking are atomic, and uniqueness prevents duplicate accounts or provider identities.
+- Local sign-in continues to issue and accept the existing backend session shape.
+- Invalid issuer/audience/signature/expiry/nonce, replayed responses, missing email, and unverified email are rejected without partial account creation.
+- The browser callback can exchange a short-lived single-use code for a backend app session; no app session token is returned in a redirect URL.
+- No Gmail/Drive/Calendar scopes or stored Google access tokens are used.
+- The temporary rollout flag/config is removed after implementation and enablement.
+- Tests cover account resolution, explicit linking, callback-without-mutation, state/session-binding and race conflicts at exchange, failure cases, transaction rollback, and local-auth regression.
+
+## Test and QA plan
+
+- Backend unit/integration tests for OIDC validation, state/nonce/PKCE, one-time exchange, account resolution, unique constraints, transaction rollback, and local auth.
+- Flutter tests for sign-in/register entry points, callback exchange, success routing, cancellation, and safe error messages.
+- Manual web QA on desktop Chrome, Safari, and Firefox, including cancellation, duplicate callbacks, logout/login, local-account linking, and deployment-specific OAuth credentials.
+- Mobile sign-in is not part of this release.
+
+## Future decisions
+
+- Whether Google-only users may add a local password.
+- Whether users may disconnect Google and, if so, what happens when it is their only sign-in method.
+- Whether to display the Google profile picture in the app.
