@@ -59,9 +59,9 @@ Email matching is only for initial account resolution. The stable relationship k
 Use a backend-controlled OpenID Connect authorization-code flow for web. Do not accept frontend-provided identity claims as proof of identity.
 
 - Use server-configured client ID, client secret, callback URL, and exact frontend success URL. Never accept an arbitrary return URL from the caller.
-- Generate and validate one-time `state` and `nonce`; use PKCE with `S256` for the authorization-code exchange.
+- Generate and validate one-time `state` and `nonce`; use PKCE with `S256` for the authorization-code exchange. Bind login state to a short-lived `HttpOnly`, `SameSite=Lax` cookie. For explicit linking, return the expected state with the authorization URL and require the Flutter Web callback to compare it with per-tab `sessionStorage` before exchanging the code.
 - Validate signature, issuer, audience, expiry, nonce, subject, email presence, and `email_verified` on the backend.
-- Consume callback state and exchange codes once, expire them promptly, and do not place app session tokens in URLs.
+- Consume callback state and exchange codes once, expire them promptly, and do not place app session tokens in URLs. The callback response must be non-cacheable and use `Referrer-Policy: no-referrer`; the app removes callback parameters from browser history immediately.
 - Use only the `openid`, `email`, and `profile` scopes. Do not request or retain Google API access tokens.
 - The explicit account-link flow requires the existing app session and a verified Google email matching that user's account email.
 - Keep provider verification/account resolution separate from the web transport so a later mobile credential flow can reuse it.
@@ -69,8 +69,8 @@ Use a backend-controlled OpenID Connect authorization-code flow for web. Do not 
 ### Web endpoints
 
 - `GET /auth/google/start?intent=login` begins sign-in and redirects to Google. The caller cannot choose a return URL.
-- `POST /auth/google/start` with the current bearer app session and `{ "intent": "link" }` begins explicit linking and returns `{ "authorizationUrl": "..." }` for browser navigation.
-- `GET /auth/google/callback` validates Google's response and redirects to the configured frontend `/auth/google/callback` route with a short-lived, single-use opaque code.
+- `POST /auth/google/start` with the current bearer app session and `{ "intent": "link" }` begins explicit linking and returns `{ "authorizationUrl": "...", "state": "..." }` for browser navigation. The app stores the expected state per tab.
+- `GET /auth/google/callback` validates Google's response and redirects to the configured frontend `/auth/google/callback` route with a short-lived, single-use opaque code and the state needed for the link flow's client-side check.
 - `POST /auth/google/exchange` consumes `{ "code": "..." }`. Login returns `{ "sessionToken", "userId", "expiresAt" }`; link redemption also requires the same bearer app session and returns `{ "linked": true, "userId": "..." }`.
 
 ## Data model
