@@ -72,6 +72,7 @@ Use a backend-controlled OpenID Connect authorization-code flow for web. Do not 
 - `POST /auth/google/start` with the current bearer app session and `{ "intent": "link" }` begins explicit linking and returns `{ "authorizationUrl": "...", "state": "..." }` for browser navigation. The app stores the expected state per tab.
 - `GET /auth/google/callback` validates Google's response and redirects to the configured frontend `/auth/google/callback` route with a short-lived, single-use opaque code and the state needed for the link flow's client-side check.
 - `POST /auth/google/exchange` consumes `{ "code": "..." }`. Login returns `{ "sessionToken", "userId", "expiresAt" }`; link redemption also requires the same bearer app session and returns `{ "linked": true, "userId": "..." }`.
+- Provider/callback failures redirect only to that configured frontend callback with a generic allowlisted `error` value; include state only when it matches the stored flow. Never return a raw provider error or account-existence detail to the browser.
 
 ## Data model
 
