@@ -14,4 +14,7 @@ fe/build
 .env.*
 README.md
 LICENSE
-docs
+# The test pipeline needs the spec fixtures at /app/specification (see
+# be/ops/test/Dockerfile), so specs must be part of the build context.
+# (History: specs moved from root `specification/` to `docs/specification/`;
+# the ignore line for `docs/` predates the move.)
