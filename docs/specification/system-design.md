@@ -52,7 +52,7 @@ flowchart LR
         direction TB
         subgraph App["Flutter App"]
             ShellUI["Flutter Widgets<br/>(Sign-in • Home • Account • Legal)"]
-            ShellAuth["Auth UI<br/>(local account • optional Google OAuth)"]
+            ShellAuth["Auth UI<br/>(local account • Google OAuth)"]
             GameUI["Flutter Game UI<br/>(board • HUD • notifications)"]
             Core["Dart game_core<br/>(judge • board • bot • local generator)"]
             Net["Dart OnlineClient<br/>(Socket.IO)"]
@@ -153,7 +153,7 @@ This section describes the legacy v0.6 implementation only. The target Flutter-n
 
 Two distinct tokens, two distinct roles. The **session token** proves who the user is and stays in the Flutter app's HTTP layer. The **room token** proves this user is entitled to a specific online match and is the credential used by the Flutter Socket.IO client.
 
-- **Session token** — issued by our backend after local sign-in/register, or after a future approved OAuth exchange. Carries `{userId, kind:"session", exp}`. Used by Flutter to authenticate HTTP calls to matchmaking/account endpoints. Server verifies it locally with `LocalSessionSigner`.
+- **Session token** — issued by our backend after local sign-in/register or Google OAuth exchange (AR-8). Carries `{userId, kind:"session", exp}`. Used by Flutter to authenticate HTTP calls to matchmaking/account endpoints. Server verifies it locally with `LocalSessionSigner`.
 - **Room token** — issued by *our server* after matchmaking succeeds. Short-lived (5 min, covers a match + slack). Carries `{roomId, userId, slot, exp}`. It does **not** carry a board seed. Signed with a server-side HMAC secret. Used by the Flutter Socket.IO client for the online handshake. Server verifies it with a local HMAC check.
 
 ```mermaid
@@ -163,8 +163,14 @@ sequenceDiagram
     participant Shell as Flutter App
     participant FC as Flutter Client
     participant S as Server
-    U->>Shell: sign in / register
-    Shell->>S: POST /auth/login or /auth/register
+    alt local sign-in / register
+        U->>Shell: sign in / register
+        Shell->>S: POST /auth/login or /auth/register
+    else Google OAuth (AR-8)
+        U->>Shell: tap "Sign in with Google"
+        Shell->>S: POST /auth/google {idToken}
+        S-->>Shell: 201 {sessionToken, userId, displayName}
+    end
     S-->>Shell: sessionToken + userId
     Note over Shell: sessionToken stays in HTTP layer;<br/>not sent over Socket.IO
     U->>Shell: tap "Find match"
@@ -561,15 +567,15 @@ flowchart LR
         Metrics["Metrics"]
     end
 
-    OAuth["Optional Google OAuth"]
+    IdP["Google OAuth Provider<br/>(id_token exchange, AR-8)"]
     DB[("Managed Postgres<br/>users • match_history<br/>daily backups")]
 
     iOS -->|download| AppStore
     Android -->|download| PlayStore
     Web -->|HTTPS| Static
-    iOS <-.optional OAuth.-> OAuth
-    Android <-.optional OAuth.-> OAuth
-    Web <-->|OAuth| IdP
+    iOS <-->|OAuth id_token exchange| IdP
+    Android <-->|OAuth id_token exchange| IdP
+    Web <-->|OAuth id_token exchange| IdP
     iOS <-->|WSS / Socket.IO + token| Node
     Android <-->|WSS / Socket.IO + token| Node
     Web <-->|WSS / Socket.IO + token| Node
@@ -595,7 +601,7 @@ flowchart LR
 | Local game library | Pure Dart `game_core` | Local Practice/vs Bot judge, board generation, no-move detection, bot AI, and event models. No Flutter imports. |
 | Legacy embedded game view | Phaser 3.88 + TypeScript 5.8 + Vite 6 | Removed in v0.9 migration. |
 | Backend | Node.js + Socket.IO 4.7 | Server-authoritative online flat board table, generated tiles, clocks, and player states. Socket.IO handles reconnection plumbing that [MR-6](requirement.md#2-multiplayer--networking-requirements) needs. |
-| Identity | Local backend session tokens; optional future Google OAuth exchange | Google OAuth, if added, should exchange provider tokens with our backend for the same local session-token shape. |
+| Identity | Local backend session tokens; Google OAuth via backend exchange | Google OAuth exchanges provider tokens with our backend for the same local session-token shape; app sessions stay backend-issued. |
 | Persistence | Managed Postgres (production); SQLite acceptable for closed beta | Users + match history are small, well-structured, relational. No document-store fit. |
 | Tests | Vitest (backend); Flutter `flutter_test` + integration tests | Backend protocol/judge tests; Dart game-core tests; Flutter widget/animation tests; protocol fixture parity tests. |
 
@@ -637,7 +643,7 @@ These values shape architecture only when they move materially (e.g. a 16×16 gr
 - Concurrent-match target — blocks v1.0 load-test design and VM sizing.
 - Account deletion grace period (immediate vs 30-day soft-delete) — affects the [AR-4](requirement.md#3-identity--account-requirements) integration test and the shape of the tombstoning scheme.
 - Minimum iOS / Android versions — affects Flutter plugin compatibility and QA matrix in v0.7.
-- Optional Google OAuth exchange — if added, provider tokens should be exchanged for the existing backend session-token shape. Keep app sessions backend-issued.
+- Google OAuth (AR-8) — exchanges provider tokens for the backend session-token shape; keep app sessions backend-issued.
 
 ---
 

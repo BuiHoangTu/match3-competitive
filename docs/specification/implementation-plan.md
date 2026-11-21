@@ -77,7 +77,7 @@ STOP and hand back to a human reviewer if any of these occur:
 | v0.3 vs Bot | DONE | LobbyScene, ResultScene, BotPlayer, local TimerManager — scenes since retired in A09 |
 | v0.4 vs Human online | DONE | `apps/backend/` server with WaitingQueue, RoomManager, Validator, TimerManager, BotManager; SyncClient |
 | v0.5 Robustness | DONE | All T-v0.5-01..04 + T-v0.5-10..15 shipped; NFR-4 ≤2s, NFR-3/6 100-iter desync=0 |
-| v0.6 Flutter shell + Accounts | CODE-COMPLETE | Local-account flow is the target auth path. provider-backed SSO tasks are legacy and should be removed or rewritten as optional Google OAuth through backend exchange. H-track/store and device verification remain external gates. |
+| v0.6 Flutter shell + Accounts | CODE-COMPLETE | Local-account flow is the target auth path. Google OAuth ships through backend exchange (T-v0.6-C04/C05 — DONE). H-track/store and device verification remain external gates. |
 | v0.7 Accessibility | PARTIAL | Code-level a11y done (T-v0.7-01..06). Pending: T-v0.7-07 colour-blindness audit, T-v0.7-08..12 device matrix runs, T-v0.7-13 external reviewer. |
 | v1.0 Public launch | PARTIAL | Code: T-v1.0-08 logger + T-v1.0-09 metrics shipped; T-v1.0-13 runbook drafted. Pending: production infra (T-v1.0-01..05), store submissions (06/07), load + soak tests (10..12). |
 | v0.8 Characters | PARTIAL | Foundations shipped: F01 character registry, F02 extra-turn/scaling helpers, F03 user_progress store/migration. S01 shell picker is partially wired. Pending: backend character start, skills, fizzle, XP/level-up, HUD skill UI. |
@@ -519,27 +519,29 @@ Before starting v0.6: pin the [§ Open values](requirement.md#open-values) gatin
 
 ---
 
-**T-v0.6-C04** (OPTIONAL) · Google OAuth credential collection
-- **Req:** AR-2 · **Size:** M · **Deps:** T-v0.6-C01
-- **Context:** [system-design § 2.3](system-design.md#23-identity-data-flow).
+**T-v0.6-C04** (DONE) · Google OAuth credential collection
+- **Req:** AR-2, AR-8 · **Size:** M · **Deps:** T-v0.6-C01
+- **Context:** [system-design § 2.3 identity data flow](system-design.md#23-identity-data-flow).
 - **Inputs:** `google_sign_in` plugin.
-- **Outputs:** `apps/frontend/lib/services/google_sign_in.dart` returning a provider credential.
+- **Outputs:** `LocalAuthService.signInWithGoogle()` + `getGoogleCredential()` (`apps/frontend/lib/services/sso/google_sign_in_service.dart`) returning a provider credential; the provider `id_token` is POSTed to the exchange endpoint.
 - **Implementation Notes:** Configure native/web OAuth client IDs directly with Google. Do not add a third-party identity backend.
 - **Acceptance:**
-  - Each target returns a credential on successful sign-in.
-  - Cancellation returns a known error type.
+  - Successful sign-in returns the provider's id_token.
+  - Cancellation returns a known error type (`LocalAuthCancelled`).
+  - Unit tests cover the stub path and the real-path cancellation contract.
 
 ---
 
-**T-v0.6-C05** (TODO) · Exchange Google credential for app session
-- **Req:** AR-2, AR-3 · **Size:** M · **Deps:** T-v0.6-C03, T-v0.6-C04
-- **Context:** [system-design § 2.3 step 3](system-design.md#23-identity-data-flow).
-- **Inputs:** Google OAuth credential from C04.
-- **Outputs:** Backend exchange endpoint returning the same `{sessionToken, userId, expiresAt}` shape as local login.
-- **Implementation Notes:** Keep Google OAuth optional. The frontend should not treat a provider credential as the app session token.
+**T-v0.6-C05** (DONE) · Exchange Google credential for app session
+- **Req:** AR-2, AR-3, AR-8 · **Size:** M · **Deps:** T-v0.6-C03, T-v0.6-C04
+- **Context:** [system-design § 2.3 identity data flow](system-design.md#23-identity-data-flow).
+- **Inputs:** Google id_token from C04 (`LocalAuthService.signInWithGoogle`).
+- **Outputs:** Backend exchange endpoint (`POST /auth/google`) returning the same `{sessionToken, userId, displayName, expiresAt}` shape as local login.
+- **Implementation Notes:** Google id_tokens are verified by the backend with `google-auth-library` (signature + audience); the frontend never treats a provider credential as the app session token. Errors are typed: `GOOGLE_AUTH_FAILED` (401), `GOOGLE_AUTH_DISABLED` (503), `BAD_ID_TOKEN` (400).
 - **Acceptance:**
-  - Unit test mocks provider verification and asserts returned app-session shape.
+  - Unit + endpoint tests assert the app-session shape and typed errors (`be/backend/src/__tests__/googleAuth.test.ts`).
   - Existing local login path remains unchanged.
+  - Session token verifies through `verifyToken` and `POST /matchmaking/join`.
 
 ---
 

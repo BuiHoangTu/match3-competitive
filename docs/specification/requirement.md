@@ -77,7 +77,7 @@ Full board tables MAY appear at match start, rejoin, explicit reconciliation, an
 
 **AR-1 — Mandatory authentication.** Every player MUST sign in before reaching matchmaking or any game mode, including Practice. There is no guest play: the product is distributed only as a Flutter app shell (iOS, Android, Flutter Web) which gates all gameplay behind authentication. The raw embedded game view is never reachable without a valid auth token.
 
-**AR-2 — Sign-in providers.** The product MUST support the currently shipped local username/password account flow. Google OAuth MAY be added through backend exchange. Apple Sign-In MAY be added if the product also offers Google Sign-In on iOS and App Store compliance requires parity. App sessions are backend-issued.
+**AR-2 — Sign-in providers.** The product MUST support the currently shipped local username/password account flow and the Google OAuth flow integrated through backend exchange (see AR-8). Apple Sign-In MAY be added if the product also offers Google Sign-In on iOS and App Store compliance requires parity. App sessions are backend-issued.
 
 **AR-3 — Two-token flow.** Two distinct tokens, scoped to two distinct responsibilities.
 
@@ -93,6 +93,8 @@ The game client MUST NOT initiate sign-in itself. The full Flutter client owns s
 **AR-6 — Match history persistence.** For every completed competitive match, the server MUST persist a record containing: match id, both player ids, outcome (W/L/D), duration, and end timestamp. Competitive match history MUST NOT require point scores. Persisted match history is the only durable state introduced by identity; live match state (board, moves, clocks) remains in-memory for the duration of the match only.
 
 **AR-7 — Cross-device session.** An authenticated user MUST be able to have at most one active match at a time. Opening a second client while a match is in progress MUST either resume that same match (if within the reconnection window) or refuse to start a new one. This follows from MR-6 combined with AR-1.
+
+**AR-8 — Google OAuth via backend exchange.** Google MAY be integrated as an identity provider ONLY through backend exchange: the client obtains a Google id_token via Google Sign-In and POSTs it to the backend exchange endpoint, the backend verifies the token with Google's public keys, maps it to an app account (`google:<sub>`), and issues the normal backend-signed app session token (same shape as local login). The app session is backend-issued — the provider credential is never used as a session token. The exchange endpoint returns a typed error (`GOOGLE_AUTH_DISABLED` when not configured, `GOOGLE_AUTH_FAILED` when the token is rejected) so the client can distinguish misconfiguration from rejection. The backend MAY store the provider-returned display name and avatar URL in the `users` table; it MUST NOT store email or Google access tokens (data-minimisation per AR-5).
 
 ---
 
@@ -196,7 +198,7 @@ These values are intentionally left as placeholders in this specification. They 
 | Account deletion grace period | AR-4 | 30 days (soft-delete + hard-delete on expiry), or immediate hard-delete for simplicity |
 | Minimum iOS version | NFR-11 | iOS 15 |
 | Minimum Android version | NFR-11 | Android 10 (API 29) |
-| Identity provider backend | AR-2, AR-3 | Backend local sessions; optional Google OAuth exchange through our backend |
+| Identity provider backend | AR-2, AR-3, AR-8 | Backend local sessions; Google OAuth exchange through our backend |
 | Persistence store | AR-6 | Postgres (production); SQLite acceptable for closed beta |
 | Swap fizzle stamina penalty | CR-10 | 3_000 ms |
 

@@ -293,7 +293,7 @@ One person must cover:
 - Flutter rendering and animation to a production level.
 - Node.js + WebSocket backend.
 - **Flutter + Dart** (app targeting iOS, Android, Web; pure Dart `game_core`; platform lifecycle).
-- **Identity integration** (local backend sessions; optional Google OAuth exchange through backend exchange).
+- **Identity integration** (local backend sessions; Google OAuth exchange through our backend).
 - **Relational database basics** (schema for users + match history, migrations, backups).
 - Enough design sense to pick a clean tile palette and layout.
 
