@@ -126,7 +126,7 @@ The older Phaser implementation has been removed. Character definitions are now 
 | Backend/shared TS support | `be/shared-js` | current |
 | Character definitions | `be/backend/src/character/` | server-authoritative roster |
 | Unit tests | Flutter tests, Vitest backend/shared tests | current |
-| Identity | Local session token flow; optional future Google OAuth exchange; room token on Socket.IO handshake | current |
+| Identity | Local username/password session tokens + Google OAuth id_token exchange (`POST /auth/google`, backend-verified, backend-issued sessions); room token on Socket.IO handshake | current |
 | Persistence | Postgres — `users`, `match_history`, `user_progress` | current |
 
 ---
