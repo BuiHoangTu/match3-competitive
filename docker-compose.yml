@@ -37,6 +37,8 @@ services:
       # Loaded from the shell env then root .env file. Generate with: openssl rand -hex 32
       ROOM_TOKEN_SECRET: ${ROOM_TOKEN_SECRET:?ROOM_TOKEN_SECRET is required}
       SESSION_TOKEN_SECRET: ${SESSION_TOKEN_SECRET:?SESSION_TOKEN_SECRET is required}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_IDS: ${GOOGLE_CLIENT_IDS:-}
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:3001/healthz || exit 1"]
       interval: 5s
@@ -51,6 +53,7 @@ services:
         # Backend origin baked into the Flutter Web bundle. Override when
         # deploying behind a different domain.
         BACKEND_URL: http://localhost:3001
+        GOOGLE_SIGN_IN_WEB_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     ports:
       - "8080:80"
     cpus: 2.0
