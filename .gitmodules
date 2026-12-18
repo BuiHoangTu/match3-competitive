@@ -1,6 +1,6 @@
 [submodule "be"]
 	path = be
-	url = /tmp/match3-be.git
+	url = https://github.com/BuiHoangTu/match3-competitive-be.git
 [submodule "fe"]
 	path = fe
-	url = /tmp/match3-fe.git
+	url = https://github.com/BuiHoangTu/match3-competitive-fe.git
